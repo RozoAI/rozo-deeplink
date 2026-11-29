@@ -14,34 +14,43 @@ More info can refer to [QRSpec.md](https://github.com/RozoAI/rozo-deeplink/blob/
 
 - **[@rozoai/deeplink-react-native](./packages/react-native)**: A React Native component for scanning QR codes in Expo and Bare React Native apps. It uses `expo-barcode-scanner` and `@rozoai/deeplink-core` to provide seamless QR code scanning for mobile applications.
 
-## Agent payment requests on Stellar (design draft)
+## Agent payment requests (design draft)
 
-An agent can hand a merchant’s payment link to the user for approval in their own wallet. In this example, the user wants 10 USDC of OpenRouter credit. The agent opens the checkout provider’s signed `web+stellar:pay` URI or shows the same URI as a QR code. Only the wallet asks the user to sign.
+“Book a flight from Dubai to Barcelona.” The agent finds a fare and brings the checkout provider’s payment request to the user’s wallet. Before approving, the traveler can check the itinerary, seller and total. The same flow works for a Japan eSIM or an Amazon gift card.
 
-![Concept showing an agent requesting an OpenRouter top-up, a wallet reviewing the 10 USDC payment, and the alternative review screen after the quote expires.](docs/images/agent-payment-review.webp)
+![Three concept screens for a Dubai to Barcelona flight: the agent offers a fare, the wallet asks the traveler to approve USD 480, and an expired fare requires a new quote.](docs/images/agent-payment-review.webp)
 
-*Illustrative wallet screens for the [Freighter Mobile design discussion](https://github.com/stellar/freighter-mobile/issues/709). The third screen shows what happens if the quote expires before signing.*
+The middle screen shows a current quote. The right screen shows the alternative if the fare expires while the traveler is reviewing it. All prices and order references below are illustrative.
 
-### Request fields
+### What the user reviews
 
-Use [SEP-7 pay](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0007.md) for the destination, amount, asset, memo and memo type. Put the human-readable purpose in `msg`. The checkout provider signs the complete URI, including any optional metadata, using SEP-7’s `origin_domain` and `signature` mechanism. The following query parameters are proposed extensions for classic Stellar payments.
-
-| Proposed parameter | Example (decoded) | Wallet behavior |
+| User request | Purchase details shown before approval | Total |
 | --- | --- | --- |
-| `merchant_name` | `OpenRouter` | Show the service name supplied by the request signer alongside the verified signing domain. |
-| `order_ref` | `DEMO-42` | Show a copyable merchant reference. Keep the on-chain memo and its type exactly as supplied. |
-| `expires_at` | `2030-01-15T12:00:00Z` | Interpret as an absolute RFC 3339 UTC deadline. At or after the deadline, require a fresh quote. |
+| Book a flight from Dubai to Barcelona | Dubai (DXB) to Barcelona (BCN), 15 January 2030, one way, economy, one adult | USD 480.00 |
+| Buy an eSIM for Japan | Japan data plan, 5 GB, valid for 7 days from activation | USD 12.00 |
+| Buy an Amazon gift card | Amazon.com (US), USD 50 face value, digital delivery | USD 50.00 |
 
-Each extension is optional and may appear once. Encode values as UTF-8 percent-encoded query parameters. The current [Stellar parser](packages/core/src/protocols/stellar.ts) returns extension values in `extra_params` and the original URI in `raw.data`. Signature verification, expiry enforcement and review screens are proposed wallet responsibilities.
+### Proposed request fields
+
+These are logical fields for a wallet integration. Each checkout provider maps them to its payment link or QR format.
+
+| Field | Example | Use |
+| --- | --- | --- |
+| `description` | One-way flight from Dubai to Barcelona | Summarize the specific purchase in the approval prompt. |
+| `merchant_name` | Example Travel | Identify the seller. Show the checkout provider’s verified origin separately when available. |
+| `amount`, `currency` | `480.00`, `USD` | Show the total including applicable fees and repeat it on the approval button. |
+| `order_ref` (optional) | `FL-204` | Provide a copyable reference for support and receipts. |
+| `expires_at` (optional) | `2030-01-10T12:00:00Z` | Carry the quote deadline as an RFC 3339 UTC timestamp. |
+| `network` (optional display) | Supplied by the payment method | Show in payment details when relevant to the payer. |
 
 ### Payment flow
 
-1. **Request.** The checkout provider creates the quote. The agent forwards the original URI unchanged so the wallet can verify the signature.
-2. **Review.** The wallet validates the signed URI and network, then shows the verified source domain, purchase purpose and exact payment amount. Make the recipient, asset issuer, fee and memo available before approval. A fixed quote locks its amount. An ordinary SEP-7 request with no amount lets the user enter one. An unsigned request has an unverified source and uses the wallet’s ordinary review flow.
-3. **Approve or refresh.** Check the deadline again when the user taps **Pay**. For an expired quote, return the user to the initiating checkout to request a new one. Reject an invalid signature, duplicate parameters or a malformed deadline before signing. If the user declines, end the request.
-4. **Settle.** After approval, submit the signed payment through the agreed SEP-7 flow. The merchant checks the ledger result against its order, including asset, destination, amount, memo and quote policy, before confirming credit to the agent. Older wallets may ignore extension fields, so the merchant also handles late payments.
+1. **Get a quote.** The merchant returns a payment request for the selected item. The agent passes the original link or QR payload to the wallet.
+2. **Review.** The wallet validates the request according to the payment method, verifies any signature, and shows the seller, purchase details, total and currency. The user can decline and return to the agent.
+3. **Approve or refresh.** Recheck the deadline when the user taps **Pay**. If the quote has expired, offer to fetch a fresh quote and show its price for a new approval. Otherwise, authorize the displayed purchase.
+4. **Confirm the result.** The merchant matches the payment result to the order. The agent reports payment and fulfillment separately: for a flight, show “Booking confirmed” once the merchant returns a booking confirmation.
 
-**Design references.** Link illustrates how an agent presents the merchant, item and amount for approval. Tempo illustrates a browser-to-wallet payment handoff and a deadline on a charge. The expiry screen above is a proposed Freighter interaction. [Link approval screens](https://link.com/in/agents) · [Tempo payment page demo](https://mpp.dev/api/payment-link/photo) · [Tempo charge expiry example](https://mpp.dev/payment-methods/tempo/charge#with-expiry)
+**Design references.** Link shows how to review an agent’s purchase request. Tempo demonstrates a checkout handoff and supports quote expiry. The screens above illustrate this proposal. [Link approval screens](https://link.com/in/agents) · [Tempo checkout demo](https://mpp.dev/api/payment-link/photo) · [Charge expiry example](https://mpp.dev/payment-methods/tempo/charge#with-expiry)
 
 ## Demo
 
