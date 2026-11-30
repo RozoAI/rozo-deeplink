@@ -33,16 +33,31 @@ These are logical fields for a wallet integration. Each checkout provider maps t
 | --- | --- | --- |
 | `description` | One-way flight from Dubai to Barcelona | Summarize the specific purchase in the approval prompt. |
 | `merchant_name` | Example Travel | Identify the seller. Show the checkout provider’s verified origin separately when available. |
-| `amount`, `currency` | `480.00`, `USD` | Show the total including applicable fees and repeat it on the approval button. |
+| `amount`, `currency` | `480.00`, `USD` | Show the merchant’s quoted order total, including merchant fees, as **Order total**. |
+| `payment_amount`, `payment_currency` | `481.25`, `USDC` | Show the amount and asset payable for this order from the final payment instruction. Use these values on the approval button. If the quoted and payable values match, show one total. |
+| `asset_id` (for token payments) | Network-qualified contract or issuer and asset code | Resolve the asset from the actual payment instruction using wallet-trusted asset data. Show its symbol in the summary and the full identifier in expandable details. Surface ambiguous or unrecognized assets before approval. |
+| `agent_name` (optional display) | Travel Assistant | Show **Requested by Travel Assistant** when the wallet can bind that identity to the request through an authenticated integration. Omit the attribution when an ordinary scan or link provides no authenticated agent identity. |
 | `order_ref` (optional) | `FL-204` | Provide a copyable reference for support and receipts. |
 | `expires_at` (optional) | `2030-01-10T12:00:00Z` | Carry the quote deadline as an RFC 3339 UTC timestamp. |
 | `network` (optional display) | Supplied by the payment method | Show in payment details when relevant to the payer. |
 
+### Example approval when the payment currency differs
+
+| Wallet label | Illustrative value |
+| --- | --- |
+| Requested by | Travel Assistant (authenticated integration) |
+| Merchant | Example Travel |
+| Order total | USD 480.00 |
+| You pay | 481.25 USDC |
+| Approval button | **Pay 481.25 USDC** |
+
+The example assumes a provider quote of 481.25 USDC and no additional wallet fee. If the payer owes a separate fee, show its amount (or estimate) and currency before approval. Keep fees in different assets on separate lines. Show any verified checkout origin separately from the agent and merchant. A signed merchant link establishes its signer’s identity; forwarding it does not identify the agent.
+
 ## Payment flow
 
 1. **Get a quote.** The merchant returns a payment request for the selected item. The agent passes the original link or QR payload to the wallet.
-2. **Review.** The wallet validates the request according to the payment method, verifies any signature, and shows the seller, purchase details, total and currency. The user can decline and return to the agent.
-3. **Approve or refresh.** Recheck the deadline when the user taps **Pay**. If the quote has expired, offer to fetch a fresh quote and show its price for a new approval. Otherwise, authorize the displayed purchase.
+2. **Review.** The wallet validates the request according to the payment method, verifies any signature, and shows the seller, purchase details and actual payment amount and currency. The user can decline and return to the agent.
+3. **Approve or refresh.** Recheck the deadline when the user taps **Pay**. If the quote has expired, offer to fetch a fresh quote and show its price for a new approval. If the payable amount or asset changes, present the revised terms for approval. Authorize only the terms the user reviewed.
 4. **Confirm the result.** The merchant matches the payment result to the order. The agent reports payment and fulfillment separately: for a flight, show “Booking confirmed” once the merchant returns a booking confirmation.
 
 ## Design references
