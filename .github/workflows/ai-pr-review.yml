@@ -42,14 +42,14 @@ jobs:
        startsWith(github.event.comment.body, '/ai-review'))
     steps:
       - name: Checkout trusted review script from default branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           path: trusted
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
 
@@ -62,9 +62,9 @@ jobs:
             {
               echo "number=${{ github.event.pull_request.number }}"
               echo "author=${{ github.event.pull_request.user.login }}"
-              echo "base_ref=${{ github.event.pull_request.base.ref }}"
+              echo "base_ref=$GITHUB_BASE_REF"
               echo "head_repo=${{ github.event.pull_request.head.repo.full_name }}"
-              echo "head_ref=${{ github.event.pull_request.head.ref }}"
+              echo "head_ref=$GITHUB_HEAD_REF"
             } >> "$GITHUB_OUTPUT"
           else
             pr_number="${{ github.event.issue.number }}"
@@ -98,13 +98,15 @@ jobs:
 
       - name: Compute PR diff
         if: steps.trusted.outputs.ok == 'true'
+        env:
+          BASE_REF: ${{ steps.pr.outputs.base_ref }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           cd trusted
-          git remote add pr "https://github.com/${{ steps.pr.outputs.head_repo }}.git" 2>/dev/null || \
-            git remote set-url pr "https://github.com/${{ steps.pr.outputs.head_repo }}.git"
-          git fetch --no-tags origin "${{ steps.pr.outputs.base_ref }}" >/dev/null 2>&1
-          git fetch --no-tags pr "${{ steps.pr.outputs.head_ref }}" >/dev/null 2>&1
-          git diff "origin/${{ steps.pr.outputs.base_ref }}...FETCH_HEAD" > /tmp/pr.diff
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          git check-ref-format "refs/heads/$BASE_REF"
+          git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" "refs/pull/$PR_NUMBER/head:refs/review/head"
+          git diff --no-ext-diff "refs/remotes/origin/$BASE_REF...refs/review/head" -- > /tmp/pr.diff
           echo "diff bytes: $(wc -c < /tmp/pr.diff)"
 
       - name: AI review
